@@ -1,0 +1,14 @@
+:host {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  padding-inline: var(--page-gutter);
+}
+
+.page-content {
+  flex: 1;
+  width: 100%;
+  max-width: var(--content-width);
+  margin-inline: auto;
+  padding-block: clamp(32px, 4vw, 60px);
+}

@@ -1,1 +1,47 @@
-/* You can add global styles to this file, and also import other style files */
+:root {
+  color-scheme: light;
+
+  --color-background: #faf8ff;
+  --color-text: #160e32;
+  --color-text-muted: #635c7b;
+  --color-primary: #9068d8;
+  --color-primary-hover: #7d55c5;
+  --color-primary-soft: #f0eafb;
+  --color-on-primary: #ffffff;
+  --color-border: #e8e3f0;
+
+  --page-gutter: clamp(16px, 1.8vw, 32px);
+  --content-width: 1120px;
+  --header-width: 1320px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: Arial, Helvetica, sans-serif;
+  line-height: 1.5;
+}
+
+a {
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 4px;
+}

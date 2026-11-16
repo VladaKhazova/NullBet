@@ -1,0 +1,30 @@
+<header class="header">
+  <div class="container">
+    <a class="brand" routerLink="/" aria-label="Лого NullBet">
+      <img class="logo" src="images/logo.svg" width="138" height="36" alt="NullBet" />
+    </a>
+
+    <nav class="auth-actions" aria-label="Авторизация">
+      <a
+        appButton
+        routerLink="/login"
+        routerLinkActive
+        #loginLink="routerLinkActive"
+        [variant]="loginLink.isActive ? 'primary' : 'ghost'"
+        ariaCurrentWhenActive="page"
+      >
+        Войти
+      </a>
+      <a
+        appButton
+        routerLink="/register"
+        routerLinkActive
+        #registerLink="routerLinkActive"
+        [variant]="registerLink.isActive ? 'primary' : 'ghost'"
+        ariaCurrentWhenActive="page"
+      >
+        Регистрация
+      </a>
+    </nav>
+  </div>
+</header>

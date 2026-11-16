@@ -1,0 +1,62 @@
+:host {
+  display: block;
+}
+
+.header {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.container {
+  display: flex;
+  min-height: 68px;
+  max-width: var(--header-width);
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-inline: auto;
+  padding-block: 10px;
+}
+
+.brand {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.logo {
+  display: block;
+  width: auto;
+  height: 36px;
+}
+
+.auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.auth-actions [appButton] {
+  padding-block: 8px;
+}
+
+@media (max-width: 760px) {
+  .container {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .logo {
+    height: 32px;
+  }
+
+  .auth-actions {
+    gap: 4px;
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 380px) {
+  .logo {
+    height: 28px;
+  }
+}
