@@ -1,0 +1,3849 @@
+openapi: 3.1.0
+info:
+  title: NullBet API
+  version: 1.0.0
+  description:
+    Мини-казино на виртуальные типсы. Все игровые команды и административные изменения требуют UUID в
+    Idempotency-Key. Изменяющие авторизованные запросы требуют X-CSRF-Token. При 409 STALE_VERSION загрузите
+    актуальное состояние и создайте новую команду. Повторы команд возвращают исторический ответ с балансом на
+    момент исходной операции. В production имя cookie — __Host-nullbet.sid. Для изменения игрового правила
+    публикуется новая версия кода, активные партии используют свою версию.
+servers:
+  - url: /
+tags:
+  - name: System
+  - name: Auth
+  - name: Profile
+  - name: Games
+  - name: Duels
+  - name: Leaderboard
+  - name: Admin
+paths:
+  /health:
+    get:
+      tags:
+        - System
+      summary: Проверка доступности сервера и PostgreSQL
+      security: []
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    const: ok
+                required:
+                  - status
+                additionalProperties: false
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/auth/register:
+    post:
+      tags:
+        - Auth
+      summary: Регистрация и стартовые 100 типсов
+      description:
+        Устанавливает HttpOnly cookie. Если уже есть действующая сессия, требуется её X-CSRF-Token.
+        Cookie имеет флаг Secure в production.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Register"
+      responses:
+        "201":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Вход и обновление сессии
+      description: rememberMe сохраняет cookie до срока сессии. При существующей сессии требуется X-CSRF-Token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Login"
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/auth/logout:
+    post:
+      tags:
+        - Auth
+      summary: Выход и отзыв текущей сессии
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      responses:
+        "204":
+          description: Операция завершена
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/me:
+    get:
+      tags:
+        - Profile
+      summary: Профиль и CSRF-токен для восстановления клиента
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/me/rounds:
+    get:
+      tags:
+        - Profile
+      summary: История одиночных партий
+      security:
+        - sessionCookie: []
+      parameters:
+        - &a1
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+            maximum: 100000
+        - &a2
+          name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+            maximum: 100
+        - name: game
+          in: query
+          schema: &a6
+            type: string
+            enum:
+              - slots
+              - roulette
+              - mines
+              - dice
+              - sic-bo
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Round"
+                  total:
+                    type: integer
+                    minimum: 0
+                  page:
+                    type: integer
+                    minimum: 1
+                  limit:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                required:
+                  - items
+                  - total
+                  - page
+                  - limit
+                additionalProperties: false
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/me/wallet-entries:
+    get:
+      tags:
+        - Profile
+      summary: История типсов
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a1
+        - *a2
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WalletEntry"
+                  total:
+                    type: integer
+                    minimum: 0
+                  page:
+                    type: integer
+                    minimum: 1
+                  limit:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                required:
+                  - items
+                  - total
+                  - page
+                  - limit
+                additionalProperties: false
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games:
+    get:
+      tags:
+        - Games
+      summary: Доступность игр, правила, порядок секторов и таблицы множителей
+      security: []
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  games:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GameSetting"
+                  rules:
+                    type: object
+                    additionalProperties: true
+                required:
+                  - games
+                  - rules
+                additionalProperties: false
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/slots/spins:
+    post:
+      tags:
+        - Games
+      summary: Прокрутить слоты
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - &a3
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema: &a4
+            type: string
+            format: uuid
+          description:
+            Одинаковые ключ, операция, пользователь и параметры возвращают исходный ответ. Другие параметры с
+            тем же ключом дают 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Stake"
+      responses:
+        "201":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayResult"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/roulette/spins:
+    post:
+      tags:
+        - Games
+      summary: Ставка на рулетку
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RouletteSpin"
+      responses:
+        "201":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayResult"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/roulette/history:
+    get:
+      tags:
+        - Games
+      summary: История результатов рулетки
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a1
+        - *a2
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Round"
+                  total:
+                    type: integer
+                    minimum: 0
+                  page:
+                    type: integer
+                    minimum: 1
+                  limit:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                required:
+                  - items
+                  - total
+                  - page
+                  - limit
+                additionalProperties: false
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/sic-bo/rounds:
+    post:
+      tags:
+        - Games
+      summary: Одиночный Сик Бо
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SicBoPlay"
+      responses:
+        "201":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayResult"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/mines/rounds:
+    post:
+      tags:
+        - Games
+      summary: Начать Сапёр и списать ставку
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MinesStart"
+      responses:
+        "201":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinesRound"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/mines/rounds/active:
+    get:
+      tags:
+        - Games
+      summary: Восстановить активную партию Сапёра
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  round:
+                    oneOf:
+                      - $ref: "#/components/schemas/MinesRound"
+                      - type: "null"
+                required:
+                  - round
+                additionalProperties: false
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/mines/rounds/{id}:
+    get:
+      tags:
+        - Games
+      summary: Получить свою партию Сапёра
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinesRound"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/mines/rounds/{id}/reveal:
+    post:
+      tags:
+        - Games
+      summary: Открыть клетку
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MinesReveal"
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinesRound"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/mines/rounds/{id}/cashout:
+    post:
+      tags:
+        - Games
+      summary: Забрать выигрыш после успешного открытия
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MinesRound"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/dice/duels:
+    post:
+      tags:
+        - Duels
+      summary: Создать локальную дуэль dice
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDuel"
+      responses:
+        "201":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Duel"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/dice/duels/{id}:
+    get:
+      tags:
+        - Duels
+      summary: Восстановить дуэль
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Duel"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/dice/duels/{id}/finish:
+    post:
+      tags:
+        - Duels
+      summary: Завершить дуэль
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Duel"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/sic-bo/duels:
+    post:
+      tags:
+        - Duels
+      summary: Создать локальную дуэль sic-bo
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDuel"
+      responses:
+        "201":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Duel"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/sic-bo/duels/{id}:
+    get:
+      tags:
+        - Duels
+      summary: Восстановить дуэль
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Duel"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/sic-bo/duels/{id}/finish:
+    post:
+      tags:
+        - Duels
+      summary: Завершить дуэль
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Duel"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/dice/duels/{id}/roll:
+    post:
+      tags:
+        - Duels
+      summary: Бросок текущего участника
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiceRoll"
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Duel"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/dice/duels/{id}/pass:
+    post:
+      tags:
+        - Duels
+      summary: Передать ход после результата
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Duel"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/games/sic-bo/duels/{id}/rounds:
+    post:
+      tags:
+        - Duels
+      summary: Общий бросок по двум ставкам
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SicBoDuelRound"
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Duel"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/leaderboard:
+    get:
+      tags:
+        - Leaderboard
+      summary: Рейтинг, топ-3 и глобальное место текущего игрока
+      description:
+        Авторизованный запрос возвращает me. Поиск выполняется после вычисления глобальных мест. Равные
+        балансы упорядочены по дате регистрации и ID.
+      security: []
+      parameters:
+        - *a1
+        - *a2
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Leaderboard"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/overview:
+    get:
+      tags:
+        - Admin
+      summary: Сводка по аккаунтам и локальным дуэлям
+      description:
+        Только admin. По умолчанию последние 7 суток. Агрегаты типсов возвращаются строками. Ставки и
+        выплаты суммируются по времени соответствующей операции.
+      security:
+        - sessionCookie: []
+      parameters:
+        - &a7
+          name: from
+          in: query
+          schema: &a5
+            type: string
+            format: date-time
+          description: Включительно, ISO 8601 с часовым поясом
+        - &a8
+          name: to
+          in: query
+          schema: *a5
+          description: Исключительно, ISO 8601 с часовым поясом
+        - name: game
+          in: query
+          schema: *a6
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Overview"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/users:
+    get:
+      tags:
+        - Admin
+      summary: Поиск пользователей
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a1
+        - *a2
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminUser"
+                  total:
+                    type: integer
+                    minimum: 0
+                  page:
+                    type: integer
+                    minimum: 1
+                  limit:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                required:
+                  - items
+                  - total
+                  - page
+                  - limit
+                additionalProperties: false
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/users/{id}:
+    get:
+      tags:
+        - Admin
+      summary: Карточка пользователя
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/users/{id}/wallet-entries:
+    get:
+      tags:
+        - Admin
+      summary: Операции кошелька пользователя
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+        - *a1
+        - *a2
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminWalletEntry"
+                  total:
+                    type: integer
+                    minimum: 0
+                  page:
+                    type: integer
+                    minimum: 1
+                  limit:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                required:
+                  - items
+                  - total
+                  - page
+                  - limit
+                additionalProperties: false
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/users/{id}/wallet-adjustments:
+    post:
+      tags:
+        - Admin
+      summary: Корректировка типсов с причиной и аудитом
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Adjustment"
+      responses:
+        "201":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdjustmentResult"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/users/{id}/play-restriction:
+    put:
+      tags:
+        - Admin
+      summary: Ограничить или разрешить новые игры
+      description: Существующие партии можно завершить. Ограничение применяется к аккаунтам с ролью user.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Restriction"
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestrictionResult"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/rounds:
+    get:
+      tags:
+        - Admin
+      summary: Поиск одиночных партий
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a1
+        - *a2
+        - *a7
+        - *a8
+        - name: game
+          in: query
+          schema: *a6
+        - name: userId
+          in: query
+          schema: *a4
+        - name: status
+          in: query
+          schema:
+            enum:
+              - active
+              - won
+              - lost
+              - cashed_out
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminRoundListItem"
+                  total:
+                    type: integer
+                    minimum: 0
+                  page:
+                    type: integer
+                    minimum: 1
+                  limit:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                required:
+                  - items
+                  - total
+                  - page
+                  - limit
+                additionalProperties: false
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/rounds/{id}:
+    get:
+      tags:
+        - Admin
+      summary: Детали одиночной партии
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRound"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/duels:
+    get:
+      tags:
+        - Admin
+      summary: Поиск локальных дуэлей
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a1
+        - *a2
+        - name: game
+          in: query
+          schema:
+            enum:
+              - dice
+              - sic-bo
+        - name: ownerId
+          in: query
+          schema: *a4
+        - name: status
+          in: query
+          schema:
+            enum:
+              - active
+              - finished
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminDuelListItem"
+                  total:
+                    type: integer
+                    minimum: 0
+                  page:
+                    type: integer
+                    minimum: 1
+                  limit:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                required:
+                  - items
+                  - total
+                  - page
+                  - limit
+                additionalProperties: false
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/duels/{id}:
+    get:
+      tags:
+        - Admin
+      summary: Дуэль и страница её раундов
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a4
+        - *a1
+        - *a2
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDuel"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/games:
+    get:
+      tags:
+        - Admin
+      summary: Настройки игр и ссылка на правила
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GameSetting"
+                  rulesUrl:
+                    type: string
+                required:
+                  - items
+                  - rulesUrl
+                additionalProperties: false
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/games/{game}/availability:
+    put:
+      tags:
+        - Admin
+      summary: Приостановить или возобновить новые раунды
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      parameters:
+        - name: game
+          in: path
+          required: true
+          schema: *a6
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Availability"
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSetting"
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/v1/admin/audit-log:
+    get:
+      tags:
+        - Admin
+      summary: Журнал административных изменений
+      security:
+        - sessionCookie: []
+      parameters:
+        - *a1
+        - *a2
+        - *a7
+        - *a8
+        - name: actorId
+          in: query
+          schema: *a4
+        - name: action
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: targetId
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Успешный ответ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditEntry"
+                  total:
+                    type: integer
+                    minimum: 0
+                  page:
+                    type: integer
+                    minimum: 1
+                  limit:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                required:
+                  - items
+                  - total
+                  - page
+                  - limit
+                additionalProperties: false
+        "400":
+          description: Некорректные параметры
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Требуется вход
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Недостаточно прав, ограничение игры или ошибка CSRF
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Конфликт состояния, версии, остатка или ключа запроса
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Слишком много запросов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: nullbet.sid
+      description: HttpOnly cookie. В production используется __Host-nullbet.sid.
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Получить из регистрации, входа или GET /api/v1/me.
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            fields:
+              type: array
+              items:
+                type: object
+                properties:
+                  path:
+                    type: string
+                  message:
+                    type: string
+                required:
+                  - path
+                  - message
+                additionalProperties: false
+          required:
+            - code
+            - message
+          additionalProperties: false
+        requestId: *a4
+      required:
+        - error
+        - requestId
+      additionalProperties: false
+    Register:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        nickname:
+          type: string
+          minLength: 2
+          maxLength: 30
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        passwordConfirmation:
+          type: string
+          description: При передаче должно совпадать с password
+        avatar:
+          type: string
+          enum:
+            - cloud
+            - mint
+            - peach
+            - lavender
+            - clover
+            - moon
+          default: cloud
+      required:
+        - email
+        - nickname
+        - password
+      additionalProperties: false
+    Login:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+        rememberMe:
+          type: boolean
+          default: false
+      required:
+        - email
+        - password
+      additionalProperties: false
+    User:
+      type: object
+      properties:
+        id: *a4
+        email: &a19
+          type: string
+          format: email
+        nickname: &a20
+          type: string
+        avatar: &a21
+          type: string
+        role: &a22
+          type: string
+          enum:
+            - user
+            - admin
+        balance: &a23
+          type: integer
+          minimum: 0
+        playRestrictedAt: &a10
+          type:
+            - string
+            - "null"
+          format: date-time
+        playRestrictionReason: &a24
+          type:
+            - string
+            - "null"
+        createdAt: *a5
+        gamesPlayed: &a25
+          type: integer
+          minimum: 0
+        duelsPlayed: &a26
+          type: integer
+          minimum: 0
+      required:
+        - id
+        - email
+        - nickname
+        - avatar
+        - role
+        - balance
+        - playRestrictedAt
+        - playRestrictionReason
+        - createdAt
+        - gamesPlayed
+        - duelsPlayed
+      additionalProperties: false
+    Session:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        csrfToken:
+          type: string
+          description: Передавать в X-CSRF-Token при изменяющих запросах
+      required:
+        - user
+        - csrfToken
+      additionalProperties: false
+    Stake:
+      type: object
+      properties:
+        stake: &a9
+          type: integer
+          minimum: 1
+          maximum: 10000
+      required:
+        - stake
+      additionalProperties: false
+    Version:
+      type: object
+      properties:
+        expectedVersion: &a17
+          type: integer
+          minimum: 0
+          maximum: 2147483646
+      required:
+        - expectedVersion
+      additionalProperties: false
+    RouletteBet:
+      oneOf:
+        - type: object
+          properties:
+            type:
+              const: color
+            value:
+              enum:
+                - red
+                - black
+          required:
+            - type
+            - value
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              const: parity
+            value:
+              enum:
+                - even
+                - odd
+          required:
+            - type
+            - value
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              const: number
+            value:
+              type: integer
+              minimum: 0
+              maximum: 36
+          required:
+            - type
+            - value
+          additionalProperties: false
+    RouletteSpin:
+      type: object
+      properties:
+        stake: *a9
+        bet:
+          $ref: "#/components/schemas/RouletteBet"
+      required:
+        - stake
+        - bet
+      additionalProperties: false
+    SicBoPlay:
+      type: object
+      properties:
+        stake: *a9
+        bet:
+          enum:
+            - small
+            - big
+      required:
+        - stake
+        - bet
+      additionalProperties: false
+    Round:
+      type: object
+      properties:
+        roundId: *a4
+        game: *a6
+        status: &a11
+          enum:
+            - active
+            - won
+            - lost
+            - cashed_out
+        stake: *a9
+        payout: &a12
+          type: integer
+          minimum: 0
+        net: &a13
+          type:
+            - integer
+            - "null"
+        result: &a14
+          type: object
+          additionalProperties: true
+          description:
+            "Рулетка: number,color,parity,bet. Слоты: grid,multiplier,winningLine. Сик Бо:
+            dice,sum,triple,bet. Сапёр: opened."
+        rulesVersion: &a15
+          type: string
+        version: &a16
+          type: integer
+          minimum: 0
+        createdAt: *a5
+        finishedAt: *a10
+      required:
+        - roundId
+        - game
+        - status
+        - stake
+        - payout
+        - net
+        - result
+        - rulesVersion
+        - version
+        - createdAt
+        - finishedAt
+      additionalProperties: false
+    PlayResult:
+      type: object
+      properties:
+        roundId: *a4
+        game: *a6
+        status: *a11
+        stake: *a9
+        payout: *a12
+        net: *a13
+        result: *a14
+        rulesVersion: *a15
+        version: *a16
+        createdAt: *a5
+        finishedAt: *a10
+        balance:
+          type: integer
+          minimum: 0
+      required:
+        - roundId
+        - game
+        - status
+        - stake
+        - payout
+        - net
+        - result
+        - rulesVersion
+        - version
+        - createdAt
+        - finishedAt
+        - balance
+      additionalProperties: false
+    MinesStart:
+      type: object
+      properties:
+        stake: *a9
+        mineCount:
+          type: integer
+          minimum: 1
+          maximum: 24
+      required:
+        - stake
+        - mineCount
+      additionalProperties: false
+    MinesReveal:
+      type: object
+      properties:
+        expectedVersion: *a17
+        cellIndex:
+          type: integer
+          minimum: 0
+          maximum: 24
+      required:
+        - expectedVersion
+        - cellIndex
+      additionalProperties: false
+    CreateDuel:
+      type: object
+      properties:
+        names:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: string
+            minLength: 1
+            maxLength: 30
+          default:
+            - Игрок 1
+            - Игрок 2
+      required: []
+      additionalProperties: false
+    DiceRoll:
+      type: object
+      properties:
+        expectedVersion: *a17
+        stake: *a9
+        bet:
+          enum:
+            - even
+            - odd
+      required:
+        - expectedVersion
+        - stake
+        - bet
+      additionalProperties: false
+    SicBoDuelRound:
+      type: object
+      properties:
+        expectedVersion: *a17
+        bets:
+          type: array
+          minItems: 2
+          maxItems: 2
+          description: По одной ставке для мест 1 и 2
+          items:
+            type: object
+            properties:
+              seat:
+                type: integer
+                minimum: 1
+                maximum: 2
+              stake: *a9
+              bet:
+                enum:
+                  - small
+                  - big
+            required:
+              - seat
+              - stake
+              - bet
+            additionalProperties: false
+      required:
+        - expectedVersion
+        - bets
+      additionalProperties: false
+    Duel:
+      type: object
+      properties:
+        duelId: *a4
+        game: &a33
+          enum:
+            - dice
+            - sic-bo
+        status: &a34
+          enum:
+            - active
+            - finished
+        phase: &a35
+          enum:
+            - ready
+            - result
+        currentPlayer: &a36
+          type: integer
+          minimum: 1
+          maximum: 2
+        version: &a37
+          type: integer
+          minimum: 0
+        players: &a38
+          type: array
+          items:
+            type: object
+            properties:
+              seat:
+                type: integer
+                minimum: 1
+                maximum: 2
+              nickname:
+                type: string
+              balance:
+                type: integer
+                minimum: 0
+            required:
+              - seat
+              - nickname
+              - balance
+            additionalProperties: false
+        lastRound: &a39
+          oneOf:
+            - $ref: "#/components/schemas/DuelRound"
+            - type: "null"
+      required:
+        - duelId
+        - game
+        - status
+        - phase
+        - currentPlayer
+        - version
+        - players
+        - lastRound
+      additionalProperties: false
+    DuelRound:
+      type: object
+      properties:
+        id: *a4
+        number:
+          type: integer
+          minimum: 1
+        bets:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        result:
+          type: object
+          additionalProperties: true
+        createdAt: *a5
+      required:
+        - id
+        - number
+        - bets
+        - result
+        - createdAt
+      additionalProperties: false
+    GameSetting:
+      type: object
+      properties:
+        game: *a6
+        acceptingNewRounds:
+          type: boolean
+        message:
+          type: string
+        version:
+          type: integer
+          minimum: 0
+      required:
+        - game
+        - acceptingNewRounds
+        - message
+        - version
+      additionalProperties: false
+    WalletEntry:
+      type: object
+      properties:
+        id: *a4
+        kind: &a27
+          enum:
+            - initial
+            - stake
+            - payout
+            - admin_adjustment
+        delta: &a28
+          type: integer
+        balanceBefore: &a29
+          type: integer
+          minimum: 0
+        balanceAfter: &a30
+          type: integer
+          minimum: 0
+        roundId: &a31
+          type:
+            - string
+            - "null"
+          format: uuid
+        reason: &a32
+          type:
+            - string
+            - "null"
+        createdAt: *a5
+      required:
+        - id
+        - kind
+        - delta
+        - balanceBefore
+        - balanceAfter
+        - roundId
+        - reason
+        - createdAt
+      additionalProperties: false
+    Adjustment:
+      type: object
+      properties:
+        delta:
+          type: integer
+          minimum: -1000000000
+          maximum: 1000000000
+          not:
+            const: 0
+        reason: &a18
+          type: string
+          description: Причина административного изменения
+          minLength: 3
+          maxLength: 500
+        reversesEntryId: *a4
+      required:
+        - delta
+        - reason
+      additionalProperties: false
+    AdjustmentResult:
+      type: object
+      properties:
+        entryId: *a4
+        delta:
+          type: integer
+        balanceBefore:
+          type: integer
+          minimum: 0
+        balanceAfter:
+          type: integer
+          minimum: 0
+      required:
+        - entryId
+        - delta
+        - balanceBefore
+        - balanceAfter
+      additionalProperties: false
+    Restriction:
+      type: object
+      properties:
+        restricted:
+          type: boolean
+        reason: *a18
+        expectedVersion: *a17
+      required:
+        - restricted
+        - reason
+        - expectedVersion
+      additionalProperties: false
+    Availability:
+      type: object
+      properties:
+        acceptingNewRounds:
+          type: boolean
+        message:
+          type: string
+          maxLength: 300
+          default: ""
+        reason: *a18
+        expectedVersion: *a17
+      required:
+        - acceptingNewRounds
+        - reason
+        - expectedVersion
+      additionalProperties: false
+    LeaderboardPlayer:
+      type: object
+      properties:
+        id: *a4
+        nickname:
+          type: string
+        avatar:
+          type: string
+        balance:
+          type: integer
+          minimum: 0
+        place:
+          type: integer
+          minimum: 1
+        gamesPlayed:
+          type: integer
+          minimum: 0
+      required:
+        - id
+        - nickname
+        - avatar
+        - balance
+        - place
+        - gamesPlayed
+      additionalProperties: false
+    Leaderboard:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LeaderboardPlayer"
+        total:
+          type: integer
+          minimum: 0
+        topThree:
+          type: array
+          items:
+            $ref: "#/components/schemas/LeaderboardPlayer"
+        me:
+          oneOf:
+            - $ref: "#/components/schemas/LeaderboardPlayer"
+            - type: "null"
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+      required:
+        - items
+        - total
+        - topThree
+        - me
+        - page
+        - limit
+      additionalProperties: false
+    AuditEntry:
+      type: object
+      properties:
+        id: *a4
+        actorId: *a4
+        action:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+        before:
+          type: object
+          additionalProperties: true
+        after:
+          type: object
+          additionalProperties: true
+        reason: *a18
+        requestId: *a4
+        walletEntryId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        createdAt: *a5
+      required:
+        - id
+        - actorId
+        - action
+        - targetType
+        - targetId
+        - before
+        - after
+        - reason
+        - requestId
+        - walletEntryId
+        - createdAt
+      additionalProperties: false
+    Overview:
+      type: object
+      properties:
+        from: *a5
+        to: *a5
+        usersTotal:
+          type: integer
+          minimum: 0
+        newUsers:
+          type: integer
+          minimum: 0
+        completedRounds:
+          type: integer
+          minimum: 0
+        stakes:
+          type: string
+          description: Сумма типсов строкой для точного представления больших агрегатов
+          pattern: ^[0-9]+$
+        payouts:
+          type: string
+          pattern: ^[0-9]+$
+        completedDuels:
+          type: integer
+          minimum: 0
+        duelStakes:
+          type: string
+          pattern: ^[0-9]+$
+        duelPayouts:
+          type: string
+          pattern: ^[0-9]+$
+      required:
+        - from
+        - to
+        - usersTotal
+        - newUsers
+        - completedRounds
+        - stakes
+        - payouts
+        - completedDuels
+        - duelStakes
+        - duelPayouts
+      additionalProperties: false
+    MinesRound:
+      type: object
+      properties:
+        roundId: *a4
+        game: *a6
+        status: *a11
+        stake: *a9
+        payout: *a12
+        net: *a13
+        result: *a14
+        rulesVersion: *a15
+        version: *a16
+        createdAt: *a5
+        finishedAt: *a10
+        mineCount:
+          type: integer
+          minimum: 1
+          maximum: 24
+        opened:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 24
+        multiplier:
+          type: number
+          minimum: 1
+        availablePayout:
+          type: integer
+          minimum: 0
+        mines:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 24
+        balance:
+          type: integer
+          minimum: 0
+      required:
+        - roundId
+        - game
+        - status
+        - stake
+        - payout
+        - net
+        - result
+        - rulesVersion
+        - version
+        - createdAt
+        - finishedAt
+        - mineCount
+        - opened
+        - multiplier
+        - availablePayout
+      additionalProperties: false
+      description: mines возвращается после завершения партии. balance присутствует в ответах на команды.
+    AdminUser:
+      type: object
+      properties:
+        id: *a4
+        email: *a19
+        nickname: *a20
+        avatar: *a21
+        role: *a22
+        balance: *a23
+        playRestrictedAt: *a10
+        playRestrictionReason: *a24
+        createdAt: *a5
+        gamesPlayed: *a25
+        duelsPlayed: *a26
+        version:
+          type: integer
+          minimum: 0
+      required:
+        - id
+        - email
+        - nickname
+        - avatar
+        - role
+        - balance
+        - playRestrictedAt
+        - playRestrictionReason
+        - createdAt
+        - version
+      additionalProperties: false
+    AdminWalletEntry:
+      type: object
+      properties:
+        id: *a4
+        kind: *a27
+        delta: *a28
+        balanceBefore: *a29
+        balanceAfter: *a30
+        roundId: *a31
+        reason: *a32
+        createdAt: *a5
+        actorId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        reversesEntryId:
+          type:
+            - string
+            - "null"
+          format: uuid
+      required:
+        - id
+        - kind
+        - delta
+        - balanceBefore
+        - balanceAfter
+        - roundId
+        - reason
+        - createdAt
+        - actorId
+        - reversesEntryId
+      additionalProperties: false
+    RestrictionResult:
+      type: object
+      properties:
+        id: *a4
+        version:
+          type: integer
+          minimum: 0
+        playRestrictedAt: *a10
+        playRestrictionReason:
+          type:
+            - string
+            - "null"
+      required:
+        - id
+        - version
+        - playRestrictedAt
+        - playRestrictionReason
+      additionalProperties: false
+    AdminRound:
+      type: object
+      properties:
+        roundId: *a4
+        game: *a6
+        status: *a11
+        stake: *a9
+        payout: *a12
+        net: *a13
+        result: *a14
+        rulesVersion: *a15
+        version: *a16
+        createdAt: *a5
+        finishedAt: *a10
+        userId: *a4
+        mineCount:
+          type: integer
+          minimum: 1
+          maximum: 24
+        opened:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+        mines:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+      required:
+        - roundId
+        - game
+        - status
+        - stake
+        - payout
+        - net
+        - result
+        - rulesVersion
+        - version
+        - createdAt
+        - finishedAt
+        - userId
+      additionalProperties: false
+    AdminRoundListItem:
+      type: object
+      properties:
+        roundId: *a4
+        game: *a6
+        status: *a11
+        stake: *a9
+        payout: *a12
+        net: *a13
+        rulesVersion: *a15
+        createdAt: *a5
+        finishedAt: *a10
+        userId: *a4
+      required:
+        - roundId
+        - game
+        - status
+        - stake
+        - payout
+        - net
+        - rulesVersion
+        - createdAt
+        - finishedAt
+        - userId
+      additionalProperties: false
+    AdminDuelListItem:
+      type: object
+      properties:
+        duelId: *a4
+        ownerId: *a4
+        game:
+          enum:
+            - dice
+            - sic-bo
+        status:
+          enum:
+            - active
+            - finished
+        phase:
+          enum:
+            - ready
+            - result
+        currentPlayer:
+          type: integer
+          minimum: 1
+        version:
+          type: integer
+          minimum: 0
+        createdAt: *a5
+      required:
+        - duelId
+        - ownerId
+        - game
+        - status
+        - phase
+        - currentPlayer
+        - version
+        - createdAt
+      additionalProperties: false
+    AdminDuel:
+      type: object
+      properties:
+        duelId: *a4
+        game: *a33
+        status: *a34
+        phase: *a35
+        currentPlayer: *a36
+        version: *a37
+        players: *a38
+        lastRound: *a39
+        ownerId: *a4
+        rounds:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/DuelRound"
+            total:
+              type: integer
+              minimum: 0
+          required:
+            - items
+            - total
+          additionalProperties: false
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+      required:
+        - duelId
+        - game
+        - status
+        - phase
+        - currentPlayer
+        - version
+        - players
+        - lastRound
+        - ownerId
+        - rounds
+        - page
+        - limit
+      additionalProperties: false
